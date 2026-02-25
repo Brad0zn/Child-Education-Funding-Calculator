@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Child Education Funding Calculator</title>
+  <style>
+    :root{
+      --navy:#12284e; --navy-700:#0e2142; --blue:#1f3b82; --teal:#10bcd6;
+      --bg:#f5f7fb; --card:#ffffff; --muted:#6b7280; --border:#e6e8ef;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;background:var(--bg);color:#111827;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial}
+    .wrap{max-width:1200px;margin:28px auto;padding:0 16px}
+    .panel{background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 1px rgba(0,0,0,.03);transition:transform .15s ease, box-shadow .15s ease}
+    .panel:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.06)}
+    .big-number{font-size:30px;font-weight:800;letter-spacing:.2px;margin-top:6px}
+    .subtle{color:var(--muted);font-size:12px}
+    .status-banner{padding:14px 14px;border-radius:10px;font-size:16px;font-weight:800;text-align:center;margin-bottom:12px;line-height:1.2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .status-good{background:#e8f5e9;color:#1c7f33;border:1px solid #c8e6c9}
+    .status-bad{background:#fdecea;color:#b42318;border:1px solid #f5c6c6}
+    .panel-head{background:var(--navy);color:#fff;border-radius:12px 12px 0 0;padding:12px 16px;font-weight:600;letter-spacing:.3px;display:flex;align-items:center;justify-content:space-between}
+    .panel-body{padding:16px}
+    .grid{display:grid;gap:14px}
+    @media(min-width:980px){.grid{grid-template-columns:1fr 1fr}}
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+    .field{position:relative}
+    .unit{position:absolute;right:10px;top:35px;color:var(--muted);font-size:12px}
+    input[type="number"],input[type="text"],select{width:100%;padding:12px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:14px}
+    .no-print{ /* marker to hide in PDF */ }
+
+    /* Left currency prefix */
+    .input-affix{display:flex;align-items:center;gap:6px}
+    .input-affix .prefix{color:var(--muted);font-size:14px;flex:0 0 auto}
+    .input-affix input{flex:1 1 auto}
+
+    .kpis{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .tile{background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px;min-height:70px;transition:background .2s,color .2s,border-color .2s}
+    .tile .t{font-size:12px;color:var(--muted)} .tile .v{font-weight:600}
+
+    /* Status pill */
+    .pill{
+      display:inline-block;
+      padding:8px 16px;
+      border-radius:999px;
+      font-size:16px;
+      font-weight:700;
+      text-align:center;
+      min-width:120px;
+      line-height:1;
+      -webkit-print-color-adjust:exact; print-color-adjust:exact;
+    }
+    .good{ background:#c6f0cc; color:#0f6b26; border:2px solid #0f6b26; }
+    .warn{ background:#f8d7da; color:#b42318; border:2px solid #b42318; }
+
+    /* Colour states for shortfall/surplus tiles */
+    .tile.green-box{ background:#e8f5e9; color:#1c7f33; border-color:#c8e6c9; }
+    .tile.red-box{ background:#fdecea; color:#b42318; border-color:#f5c6c6; }
+    .tile.green-box .t{ color:#1c7f33 } .tile.red-box .t{ color:#b42318 }
+
+    .legend{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0;color:#6b7280;font-size:12px}
+
+    .results-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+    .figures{line-height:1.4} .figures .label{color:#6b7280;font-size:12px}
+    .pos{color:#1c7f33} .neg{color:#b42318}
+
+    /* Taller bar chart container */
+    .chart-wrap{ width:100%; height:360px; }
+    .chart-wrap canvas{ width:100% !important; height:100% !important; display:block; }
+
+    .note{font-size:12px;color:var(--muted);margin-top:8px}
+
+    /* PRINT — Inputs page 1, Results page 2, Key Stats page 3; hide buttons */
+    @media print {
+      @page { size: A4; margin: 10mm; }
+      .wrap{max-width:100%;margin:0;padding:0}
+      .panel-head{padding:10px 12px}
+      .panel-body{padding:12px}
+      .grid{grid-template-columns:1fr 1fr !important; gap:10px}
+      .kpis{grid-template-columns:1fr 1fr; gap:10px}
+      .tile{padding:10px;min-height:auto}
+      input, select{padding:8px 8px;font-size:12px}
+      label{font-size:11px}
+      .chart-wrap{height:420px} /* PDF chart height */
+      .page-break{ page-break-before: always; break-before: page; }
+      .panel{ break-inside: avoid; }
+      .no-print { display:none !important; }
+      .print-break { page-break-before: always; break-before: page; }
+      *{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <div class="wrap">
+    <!-- INPUTS PANEL (Page 1 in PDF) -->
+    <section class="panel">
+      <div class="panel-head">
+        <div style="display:flex;flex-direction:column;gap:2px"><div style="font-size:18px;font-weight:800;letter-spacing:.5px">Child Education Funding Strategy</div></div>
+        <div class="no-print" style="display:flex;align-items:center;gap:8px">
+          <button id="dlPdf" style="font-size:12px;padding:6px 10px;border-radius:6px;border:1px solid #2a3b60;background:#1f3b82;color:#fff">Download PDF</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="grid">
+          <div class="field">
+            <label>Education Type</label>
+            <select id="eduType">
+              <option value="highschool">High school</option>
+              <option value="college">College / University</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>Years until education starts</label>
+            <input type="number" id="yrsToStart" value="8" min="0" max="25" step="1">
+            <span class="unit">years</span>
+          </div>
+
+          <div class="field">
+            <label>Study duration</label>
+            <input type="number" id="studyYears" value="5" min="1" max="10" step="1">
+            <span class="unit">years</span>
+          </div>
+
+          <div class="field">
+            <label>Current annual education cost (today)</label>
+            <div class="input-affix">
+              <span class="prefix">R</span>
+              <input type="number" id="costToday" value="60000" step="1000" min="0">
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Education inflation (nominal p.a.)</label>
+            <input type="number" id="eduInfl" value="8" step="0.5" min="0">
+            <span class="unit">%</span>
+          </div>
+
+          <div class="field">
+            <label>Estimated annual return (nominal p.a.)</label>
+            <input type="number" id="annReturn" value="10" step="0.5" min="0">
+            <span class="unit">%</span>
+          </div>
+
+          <div class="field">
+            <label>Existing education savings (today)</label>
+            <div class="input-affix">
+              <span class="prefix">R</span>
+              <input type="number" id="currentSavings" value="0" step="1000" min="0">
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Monthly contribution (today)</label>
+            <div class="input-affix">
+              <span class="prefix">R</span>
+              <input type="number" id="monthlyContribution" value="1000" step="50" min="0">
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Monthly contribution escalation (nominal p.a.)</label>
+            <input type="number" id="contribEsc" value="0" step="0.5" min="0">
+            <span class="unit">%</span>
+          </div>
+</div>
+
+        <div class="note">
+          This is an educational illustration. It assumes constant inflation and constant annual returns, and does not include tax, platform fees, product fees, or contribution limits.
+        </div>
+      </div>
+    </section>
+
+    <!-- RESULTS PANEL (Page 2 in PDF) -->
+    <section class="panel page-break" style="margin-top:18px">
+      <div class="panel-head">
+        <span>EDUCATION RESULTS</span>
+        <div class="no-print" style="display:flex;align-items:center;gap:12px">
+          <button id="scrollTop" style="font-size:12px;padding:6px 10px;border-radius:6px;border:1px solid #2a3b60;background:#0e2142;color:#fff;cursor:pointer">Back to Inputs</button>
+        </div>
+      </div>
+
+      <div class="panel-body" id="results">
+        <div id="err" style="display:none;background:#fff7e6;border:1px solid #f5d7a1;color:#6b4e00;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:13px"></div>
+
+        <div id="statusBanner" class="status-banner">—</div>
+
+        <div class="figures" style="margin-bottom:8px">
+          <div class="label" style="font-weight:700;color:#111827">Projected Fund Value at Education Start</div>
+          <div class="big-number" id="projAtStart">—</div>
+          <div class="label">Total contributions to start date: <span id="totalContrib">—</span></div>
+          <div class="label">Total growth to start date: <span id="totalGrowth">—</span></div>
+        </div>
+
+        <!-- Always-visible charts -->
+        <div id="chartsWrap">
+          <div class="results-header">
+            <div style="width:220px;height:220px"><canvas id="pie"></canvas></div>
+            <div class="legend" id="legend"></div>
+          </div>
+          <div style="margin-top:12px">
+            <div class="chart-wrap">
+              <canvas id="stackedBar"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- KEY STATS (starts a new PDF page only) -->
+        <div class="print-break"></div>
+        <h4 style="margin:16px 0 6px">Key Stats</h4>
+        <div class="kpis">
+          <div class="tile"><div class="t">Future annual cost in Year 1 (at start date)</div><div class="v" id="year1Cost">—</div></div>
+          <div class="tile"><div class="t">Total future cost (sum of all study years, nominal)</div><div class="v" id="totalNomCost">—</div></div>
+          <div class="tile"><div class="t">Required capital at start date (to fund education)</div><div class="v" id="reqStartCap">—</div></div>
+          <div class="tile" id="gapTile"><div class="t">Shortfall / Surplus at start date</div><div class="v" id="gap">—</div></div>
+        </div>
+
+        <h4 style="margin:12px 0 6px">How much to save to reach the goal</h4>
+        <div class="kpis">
+          <div class="tile">
+            <div class="t">Required monthly contribution (starting today)</div>
+            <div class="v" id="needMonthly">—</div>
+            <div class="t">Assumes the same escalation you selected</div>
+          </div>
+          <div class="tile" id="addMonthlyTile">
+            <div class="t">Additional monthly (over and above current monthly)</div>
+            <div class="v" id="addMonthly">—</div>
+          </div>
+          </div>
+
+        
+        <h4 style="margin:12px 0 6px">Planning Summary</h4>
+        <div class="panel" style="border-radius:10px;border:1px solid var(--border);box-shadow:none">
+          <div class="panel-body" style="padding:10px">
+            <div id="strategyText" style="font-size:13px;color:#111827">—</div>
+            <div class="subtle" style="margin-top:6px">This is an educational illustration and not financial advice.</div>
+          </div>
+        </div>
+
+        <h4 style="margin:12px 0 6px">Education cost schedule (future values)</h4>
+        <div class="panel" style="border-radius:10px;border:1px solid var(--border);box-shadow:none">
+          <div class="panel-body" style="padding:10px">
+            <div style="overflow:auto">
+              <table style="width:100%;border-collapse:collapse;font-size:13px">
+                <thead>
+                  <tr>
+                    <th style="text-align:left;padding:8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600">Study Year</th>
+                    <th style="text-align:left;padding:8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600">When</th>
+                    <th style="text-align:right;padding:8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600">Projected annual cost</th>
+                  </tr>
+                </thead>
+                <tbody id="scheduleRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="note">
+          Method: costs are inflated at “education inflation” to each future payment date. The “required capital at start date” is the amount needed at the start date to fund those payments, assuming the selected return during studies.
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', function(){
+      let barChart = null, pieChart = null;
+      const el = id=> document.getElementById(id);
+
+      const fmtCur = (n)=>{ try{
+          return new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR',maximumFractionDigits:0}).format(isFinite(n)?n:0);
+        }catch(e){
+          const v = isFinite(n)?n:0; return 'R ' + Math.round(v).toString();
+        }
+      };
+
+      function parseNum(val){
+        if (val === undefined || val === null) return 0;
+        let s = String(val).trim();
+        s = s.replace(/[\s\u00A0\u202F]/g, '');
+        if (s.includes(',') && s.includes('.')) s = s.replace(/,/g, '');
+        else if (s.includes(',') && !s.includes('.')) s = s.replace(/,/g, '.');
+        const num = parseFloat(s);
+        return Number.isFinite(num) ? num : 0;
+      }
+
+      function getVals(){
+        const eduType = el('eduType').value;
+        const yrsToStart = Math.max(parseNum(el('yrsToStart').value), 0);
+        const studyYears = Math.max(parseNum(el('studyYears').value), 1);
+        const costToday = Math.max(parseNum(el('costToday').value), 0);
+        const eduInfl = Math.max(parseNum(el('eduInfl').value)/100, 0);
+        const annReturn = Math.max(parseNum(el('annReturn').value)/100, 0);
+        const currentSavings = Math.max(parseNum(el('currentSavings').value), 0);
+        const monthlyContribution = Math.max(parseNum(el('monthlyContribution').value), 0);
+        const contribEsc = Math.max(parseNum(el('contribEsc').value)/100, 0);                const payTiming = 'start';
+        const studyReturn = annReturn;
+
+        return {eduType, yrsToStart, studyYears, costToday, eduInfl, annReturn, studyReturn, currentSavings, monthlyContribution, contribEsc, payTiming};
+      }
+
+      // monthly accumulation to start date with annual escalation
+      function simulateToStart(v){
+        const months = Math.round(v.yrsToStart * 12);
+        const r_m = Math.pow(1 + v.annReturn, 1/12) - 1;
+        let bal = v.currentSavings;
+        let mPay = v.monthlyContribution;
+        let contribSum = 0;
+        let mContribSum = 0;
+
+        const years=[], lump=[], contribs=[], growth=[];
+        const startBal = bal;
+
+        for (let m=1; m<=months; m++){
+          // deposit at start of month
+          bal += mPay;
+          mContribSum += mPay;
+
+          // growth
+          bal *= (1 + r_m);
+
+          // yearly escalation at each year boundary (except after last month)
+          if (m % 12 === 0 && m < months){
+            mPay *= (1 + v.contribEsc);
+          }
+
+          // snapshot at year end
+          if (m % 12 === 0){
+            const yr = m/12;
+            years.push(yr);
+            lump.push(startBal);
+            contribs.push(contribSum + mContribSum);
+            growth.push(Math.max(bal - (startBal + contribSum + mContribSum), 0));
+          }
+        }
+
+        return {bal, startBal, contribSum: (contribSum + mContribSum), growth: Math.max(bal - (startBal + contribSum + mContribSum), 0), years, lump, contribs, growthSeries: growth, r_m};
+      }
+
+      // build cost schedule (future values at each payment date)
+      function buildCostSchedule(v){
+        const rows = [];
+        let totalNom = 0;
+        for (let k=0; k<v.studyYears; k++){
+          // payment time in years from today
+          const t = v.yrsToStart + k + (v.payTiming === 'end' ? 1 : 0);
+          const fee = v.costToday * Math.pow(1 + v.eduInfl, t);
+          totalNom += fee;
+          rows.push({year: k+1, when: (v.payTiming === 'start' ? `Start of Year ${k+1}` : `End of Year ${k+1}`), t, fee});
+        }
+        return {rows, totalNom};
+      }
+
+      // required capital at start date to fund schedule
+      function requiredCapitalAtStart(v, schedule){
+        const r = v.studyReturn;
+        let req = 0;
+        for (let k=0; k<schedule.rows.length; k++){
+          // years from start date to payment
+          const dt = k + (v.payTiming === 'end' ? 1 : 0);
+          req += schedule.rows[k].fee / Math.pow(1 + r, dt);
+        }
+        return req;
+      }
+
+      function requiredMonthlyToReach(targetFV, v, sim){
+        const months = Math.round(v.yrsToStart * 12);
+        if (months <= 0) return 0;
+
+        // FV of existing balances at start (without monthly contrib)
+        const fvExisting = (v.currentSavings) * Math.pow(1 + sim.r_m, months);
+        const needFV = Math.max(targetFV - fvExisting, 0);
+
+        // build factor for monthly payments with annual escalation
+        let factor = 0;
+        let pay = 1;
+        for (let y=0; y<Math.floor(v.yrsToStart); y++){
+          for (let m=1; m<=12; m++){
+            const monthIndex = y*12 + m;
+            const remaining = months - monthIndex + 1;
+            factor += pay * Math.pow(1 + sim.r_m, remaining);
+          }
+          pay *= (1 + v.contribEsc);
+        }
+        // handle partial year months (if yrsToStart not integer)
+        const remainingMonths = months - Math.floor(v.yrsToStart)*12;
+        if (remainingMonths > 0){
+          for (let m=1; m<=remainingMonths; m++){
+            const monthIndex = Math.floor(v.yrsToStart)*12 + m;
+            const remaining = months - monthIndex + 1;
+            factor += pay * Math.pow(1 + sim.r_m, remaining);
+          }
+        }
+
+        return factor > 0 ? (needFV / factor) : 0;
+      }
+
+      function renderSchedule(rows){
+        const tb = el('scheduleRows');
+        tb.innerHTML = '';
+        rows.forEach(r=>{
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td style="padding:8px;border-bottom:1px solid var(--border)">${r.year}</td>
+            <td style="padding:8px;border-bottom:1px solid var(--border);color:var(--muted)">${r.when}</td>
+            <td style="padding:8px;border-bottom:1px solid var(--border);text-align:right;font-weight:600">${fmtCur(r.fee)}</td>
+          `;
+          tb.appendChild(tr);
+        });
+      }
+
+      function renderCharts(series, gap){
+        if (typeof Chart === 'undefined') return;
+
+        const isSurplus = gap >= 0;
+        const sgColor = isSurplus ? '#a3d9a5' : '#f7a6a6';
+        const sgLabel = isSurplus ? 'Surplus' : 'Gap';
+
+        // Bar chart: composition to start date
+        const ctxB = document.getElementById('stackedBar').getContext('2d');
+        const labels = series.years.map((y)=> y.toString());
+        const sgSeries = Array.from({length:labels.length}, (_,i)=> i===labels.length-1 ? Math.abs(gap) : 0);
+
+        if (barChart) try{barChart.destroy();}catch(e){}
+        barChart = new Chart(ctxB, {
+          type:'bar',
+          data:{ labels, datasets:[
+            {label:'Starting Balance', data:series.lump, backgroundColor:'#2c3e73'},
+            {label:'Contributions', data:series.contribs, backgroundColor:'#3a5bbf'},
+            {label:'Growth', data:series.growthSeries, backgroundColor:'#10bcd6'},
+            {label:sgLabel, data:sgSeries, backgroundColor:sgColor}
+          ]},
+          options:{ responsive:true, maintainAspectRatio:false,
+            scales:{ x:{ stacked:true }, y:{ stacked:true, ticks:{ callback:(v)=> new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR',maximumFractionDigits:0}).format(v) } } },
+            plugins:{ legend:{ display:false } }
+          }
+        });
+
+        // Pie chart: final split to start date + gap/surplus
+        const ctxP = document.getElementById('pie').getContext('2d');
+        if (pieChart) try{pieChart.destroy();}catch(e){}
+        const totalGrowth = series.growthSeries.at(-1) || 0;
+        const totalContribs = (series.contribs.at(-1) || 0);
+        const startBal = (series.lump.at(-1) || 0);
+
+        pieChart = new Chart(ctxP, {
+          type:'pie',
+          data:{ labels:['Growth','Contributions','Starting Balance', sgLabel], datasets:[{
+            data:[ totalGrowth, totalContribs, startBal, Math.abs(gap) ],
+            backgroundColor:['#10bcd6','#3a5bbf','#2c3e73', sgColor]
+          }]},
+          options:{ responsive:true, maintainAspectRatio:false, plugins:{
+            legend:{ position:'bottom', labels:{ usePointStyle:true, boxWidth:10, padding:8 } }
+          } }
+        });
+      }
+
+      function calc(){
+        try{
+          const v = getVals();
+// validate: if return is 0, ok. If negative not allowed by min.
+          const sim = simulateToStart(v);
+          const schedule = buildCostSchedule(v);
+          const reqStart = requiredCapitalAtStart(v, schedule);
+
+          // year 1 fee at start date (for display only)
+          const year1FeeAtStart = v.costToday * Math.pow(1 + v.eduInfl, v.yrsToStart);
+
+          // projected at start
+          const projStart = sim.bal;
+
+          // gap / surplus at start
+          const gap = projStart - reqStart;
+
+          // Update top figures
+          el('projAtStart').textContent = fmtCur(projStart);
+          el('totalContrib').textContent = fmtCur(sim.contribSum);
+          el('totalGrowth').textContent = fmtCur(Math.max(projStart - (sim.startBal + sim.contribSum), 0));
+
+          // Key stats
+          el('year1Cost').textContent = fmtCur(year1FeeAtStart);
+          el('totalNomCost').textContent = fmtCur(schedule.totalNom);
+          el('reqStartCap').textContent = fmtCur(reqStart);
+
+          const gapEl = el('gap');
+          const gapTile = el('gapTile');
+          if (gap >= 0){
+            gapEl.textContent = 'Surplus: ' + fmtCur(gap);
+            gapEl.className = 'pos';
+            gapTile.classList.remove('red-box');
+            gapTile.classList.add('green-box');
+          } else {
+            gapEl.textContent = 'Shortfall: ' + fmtCur(Math.abs(gap));
+            gapEl.className = 'neg';
+            gapTile.classList.remove('green-box');
+            gapTile.classList.add('red-box');
+          }
+
+          // Verdict
+          const verdict = document.getElementById('verdict');
+          if (verdict) verdict.textContent = gap >= 0 ? 'On track' : 'Off track';
+          if (verdict) verdict.className = 'pill ' + (gap >= 0 ? 'good' : 'warn');
+
+          // Status banner + planning summary
+          const banner = el('statusBanner');
+          const strategyEl = el('strategyText');
+          if (gap >= 0){
+            banner.textContent = 'ON TRACK — You are projected to fully fund the education goal.';
+            banner.className = 'status-banner status-good';
+            strategyEl.textContent = 'Based on your current savings and contributions, your projected fund at the start date is sufficient to cover the expected education costs (assuming the return and inflation rates selected). You can keep contributions as is, or adjust to build a buffer.';
+          } else {
+            banner.textContent = 'OFF TRACK — A shortfall is projected at the start date.';
+            banner.className = 'status-banner status-bad';
+            strategyEl.textContent = 'There is a projected shortfall at the education start date. Consider increasing your monthly contribution, adding a once-off , or extending the time horizon where possible. The calculator below shows the required monthly and  to reach the goal.';
+          }
+
+          // Required monthly (starting today)
+          const needMonthly = requiredMonthlyToReach(reqStart, v, sim);
+          el('needMonthly').textContent = fmtCur(needMonthly);
+          const addMonthly = Math.max(needMonthly - v.monthlyContribution, 0);
+          el('addMonthly').textContent = fmtCur(addMonthly);
+
+          const addMonthlyTile = el('addMonthlyTile');
+          if (gap >= 0){
+            addMonthlyTile.classList.remove('red-box');
+            addMonthlyTile.classList.add('green-box');
+          } else {
+            addMonthlyTile.classList.remove('green-box');
+            addMonthlyTile.classList.add('red-box');
+          }
+
+          // schedule table
+renderSchedule(schedule.rows);
+
+          // charts
+          renderCharts(sim, gap);
+
+          const errBox = el('err'); errBox.style.display='none'; errBox.textContent='';
+        } catch(e){
+          const errBox = el('err');
+          errBox.textContent = 'Something went wrong: ' + (e && e.message ? e.message : e);
+          errBox.style.display = 'block';
+          console.error(e);
+        }
+      }
+
+      // Events
+      document.getElementById('dlPdf')?.addEventListener('click', ()=> window.print());
+      document.getElementById('scrollTop')?.addEventListener('click', ()=> window.scrollTo({top:0,behavior:'smooth'}));
+      document.querySelectorAll('input, select').forEach(i=> i.addEventListener('input', calc));
+
+      // Initial calc once Chart.js is ready
+      const readyCheck = setInterval(()=>{ if (window.Chart) { clearInterval(readyCheck); calc(); } }, 30);
+    });
+  </script>
+</body>
+</html>
